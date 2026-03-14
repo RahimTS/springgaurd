@@ -1,0 +1,26 @@
+﻿services:
+  springguard:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      # Prevent buffering so SSE flushes events promptly from container logs/streams.
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./app:/app/app
+      - ./static:/app/static
+    command: >
+      uv run uvicorn app.main:app
+      --host 0.0.0.0
+      --port 8000
+      --reload
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "uv", "run", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+

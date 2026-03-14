@@ -1,0 +1,982 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpringGuard AI - Live Code Review</title>
+    <style>
+    @import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap");
+
+    :root {
+      --bg: #f6f7fb;
+      --bg-grad-a: #fffaf1;
+      --bg-grad-b: #eef6ff;
+      --surface: #ffffff;
+      --surface-2: #f3f6fb;
+      --border: #d7deea;
+      --text: #14213d;
+      --muted: #5d6b85;
+      --accent: #0f766e;
+      --accent-2: #ea580c;
+      --critical: #dc2626;
+      --warning: #d97706;
+      --info: #1d4ed8;
+      --success: #15803d;
+      --shadow-sm: 0 6px 16px rgba(15, 23, 42, 0.08);
+      --shadow-md: 0 14px 34px rgba(15, 23, 42, 0.12);
+      --node-idle: #edf1fa;
+      --node-run: #dbeafe;
+      --node-done: #dcfce7;
+      --node-error: #fee2e2;
+      --node-text: #12203d;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background:
+        radial-gradient(1200px 380px at 10% -10%, var(--bg-grad-a), transparent 60%),
+        radial-gradient(1000px 340px at 90% -20%, var(--bg-grad-b), transparent 64%),
+        var(--bg);
+      color: var(--text);
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      color: #f8fafc;
+      border-bottom: 1px solid rgba(255,255,255,0.12);
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    header h1 {
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    header .build-badge {
+      background: rgba(234, 88, 12, 0.16);
+      color: #fdba74;
+      border: 1px solid rgba(251, 146, 60, 0.5);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    #status-bar {
+      margin-left: auto;
+      font-size: 13px;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 999px;
+      padding: 5px 10px;
+    }
+    #status-indicator {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #94a3b8;
+    }
+    #status-indicator.running { background: #38bdf8; animation: pulse 1.05s infinite; }
+    #status-indicator.done { background: #22c55e; animation: none; }
+    #status-indicator.error { background: #ef4444; animation: none; }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.55; }
+    }
+
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      grid-template-rows: auto 1fr;
+      grid-template-areas:
+        "input graph"
+        "log findings";
+      gap: 14px;
+      padding: 14px;
+      overflow: hidden;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: var(--shadow-sm);
+      animation: enter 320ms ease;
+    }
+    .panel-header {
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.11em;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .panel-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+    }
+
+    @keyframes enter {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    #panel-input  { grid-area: input; }
+    #panel-input .panel-body { padding: 10px; display: flex; flex-direction: column; gap: 9px; }
+
+    #code-input {
+      flex: 1;
+      min-height: 230px;
+      background: #0b1220;
+      border: 1px solid #24314d;
+      border-radius: 12px;
+      color: #dbeafe;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      padding: 12px;
+      resize: none;
+      outline: none;
+      line-height: 1.55;
+    }
+    #code-input:focus {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+    }
+
+    .btn-row { display: flex; gap: 8px; flex-shrink: 0; }
+
+    button {
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      transition: all 0.15s ease;
+      font-family: 'Space Grotesk', sans-serif;
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    #btn-review {
+      background: linear-gradient(135deg, var(--accent), #0ea5a0);
+      color: #fff;
+      border-color: #0f9f99;
+      flex: 1;
+      box-shadow: 0 8px 16px rgba(15, 118, 110, 0.26);
+    }
+    #btn-review:hover:not(:disabled) { transform: translateY(-1px); }
+
+    #btn-sample {
+      background: #fff;
+      color: var(--text);
+    }
+    #btn-sample:hover:not(:disabled) {
+      border-color: #94a3b8;
+      background: #f8fafc;
+    }
+
+    #btn-clear {
+      background: #fff;
+      color: #64748b;
+    }
+
+    #panel-graph { grid-area: graph; }
+
+    .graph-canvas {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 18px;
+      min-height: 260px;
+    }
+
+    .graph-row { display: flex; gap: 10px; align-items: center; justify-content: center; }
+    .graph-arrow { color: #94a3b8; font-size: 17px; line-height: 1; }
+
+    .agent-node {
+      border: 1px solid #ced7e8;
+      border-radius: 12px;
+      background: var(--node-idle);
+      padding: 7px 10px;
+      text-align: center;
+      min-width: 84px;
+      transition: background .28s ease, border-color .28s ease, box-shadow .28s ease, transform .22s ease;
+      position: relative;
+    }
+    .agent-node .node-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--node-text);
+      white-space: nowrap;
+    }
+    .agent-node .node-sub {
+      font-size: 10px;
+      color: #677892;
+      margin-top: 2px;
+    }
+    .agent-node .node-badge {
+      position: absolute;
+      top: -8px; right: -8px;
+      background: var(--critical);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      border-radius: 999px;
+      padding: 2px 6px;
+      display: none;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .agent-node.running {
+      background: var(--node-run);
+      border-color: #60a5fa;
+      box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.22);
+      transform: translateY(-1px);
+      animation: pulse-node 1.15s infinite;
+    }
+    .agent-node.completed {
+      background: var(--node-done);
+      border-color: #22c55e;
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+      animation: none;
+    }
+    .agent-node.error {
+      background: var(--node-error);
+      border-color: #ef4444;
+      animation: none;
+    }
+    .agent-node.dimmed { opacity: 0.34; }
+
+    @keyframes pulse-node {
+      0%,100% { box-shadow: 0 0 0 3px rgba(96,165,250,.2); }
+      50% { box-shadow: 0 0 0 5px rgba(96,165,250,.28); }
+    }
+
+    .lane-label {
+      font-size: 10px;
+      color: #71829d;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      margin-top: 3px;
+    }
+
+    #panel-log { grid-area: log; }
+
+    #log-list { list-style: none; display: flex; flex-direction: column; gap: 5px; }
+    .log-entry {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border-left: 4px solid #c5d0e4;
+      color: #4d5e7a;
+      background: #f8fbff;
+    }
+    .log-entry .log-time { color: #99a6bc; margin-right: 6px; }
+    .log-entry .log-type { font-weight: 700; margin-right: 6px; }
+
+    .log-entry.ev-review_started { border-color: #0284c7; color: #0369a1; }
+    .log-entry.ev-supervisor_decided { border-color: #7c3aed; color: #6d28d9; }
+    .log-entry.ev-agent_completed { border-color: #16a34a; color: #15803d; }
+    .log-entry.ev-agent_error { border-color: #ef4444; color: #b91c1c; }
+    .log-entry.ev-crosstalk_started,
+    .log-entry.ev-crosstalk_completed { border-color: #db2777; color: #be185d; }
+    .log-entry.ev-synthesis_completed { border-color: #d97706; color: #92400e; }
+    .log-entry.ev-review_completed { border-color: #15803d; color: #166534; }
+    .log-entry.ev-error { border-color: #ef4444; color: #b91c1c; }
+
+    #panel-findings { grid-area: findings; }
+
+    #findings-placeholder {
+      text-align: center;
+      color: #6b7a95;
+      margin-top: 44px;
+      font-size: 13px;
+    }
+
+    .summary-box {
+      background: linear-gradient(135deg, #fff9ed, #fef3c7);
+      border: 1px solid #f8d58c;
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      line-height: 1.62;
+      color: #6b4f1d;
+    }
+    .summary-box strong {
+      color: #b45309;
+      font-size: 11px;
+      display: block;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+    }
+
+    .findings-stats { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .stat-pill {
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid transparent;
+      background: #fff;
+    }
+    .stat-pill.critical { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+    .stat-pill.warning { background: #ffedd5; color: #b45309; border-color: #fdba74; }
+    .stat-pill.info { background: #dbeafe; color: #1e40af; border-color: #93c5fd; }
+    .stat-pill.total { background: #eef2ff; color: #374151; border-color: #d1d5db; }
+
+    .findings-section-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin: 16px 0 9px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #dde4f0;
+    }
+    .findings-section-title.critical { color: #b91c1c; }
+    .findings-section-title.warning { color: #b45309; }
+    .findings-section-title.info { color: #1e40af; }
+
+    .finding-card {
+      background: #fff;
+      border: 1px solid #dbe3f1;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 9px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+    .finding-card:hover { border-color: #b9c5dc; }
+
+    .finding-header {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .sev-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      margin-top: 4px;
+    }
+    .sev-dot.CRITICAL { background: var(--critical); }
+    .sev-dot.WARNING { background: var(--warning); }
+    .sev-dot.INFO { background: var(--info); }
+
+    .finding-issue { font-weight: 700; font-size: 13px; color: var(--text); flex: 1; }
+    .finding-category {
+      font-size: 10px;
+      color: #435169;
+      background: #edf2fb;
+      border: 1px solid #d5deee;
+      border-radius: 999px;
+      padding: 2px 8px;
+      flex-shrink: 0;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      font-weight: 600;
+    }
+
+    .finding-explanation {
+      font-size: 12px;
+      color: #4c5c78;
+      margin-bottom: 8px;
+      line-height: 1.58;
+    }
+    .finding-suggestion {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      background: #0b1220;
+      border: 1px solid #22314f;
+      border-radius: 8px;
+      padding: 9px;
+      color: #cde4ff;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin-bottom: 7px;
+    }
+    .finding-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+    .agent-pill {
+      font-size: 10px;
+      background: #e0f2fe;
+      color: #155e75;
+      border: 1px solid #93c5fd;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-weight: 600;
+    }
+    .agent-pill.crosstalk { background: #f3e8ff; color: #6d28d9; border-color: #c4b5fd; }
+    .xref-note { font-size: 10px; color: #64748b; font-style: italic; }
+
+    #completion-banner {
+      display: none;
+      background: #dcfce7;
+      border: 1px solid #86efac;
+      border-radius: 10px;
+      padding: 10px 14px;
+      color: #166534;
+      font-size: 13px;
+      margin-bottom: 12px;
+      font-weight: 600;
+    }
+
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-track { background: #edf2fb; }
+    ::-webkit-scrollbar-thumb { background: #c3cee3; border-radius: 999px; }
+
+    @media (max-width: 1024px) {
+      main {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto auto 280px auto;
+        grid-template-areas: "input" "graph" "log" "findings";
+      }
+    }
+  </style>
+</head>
+<body>
+
+<!-- â”€â”€ Header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<header>
+  <h1>SpringGuard AI</h1>
+  <span class="build-badge">Production Dashboard</span>
+  <div id="status-bar">
+    <div id="status-indicator"></div>
+    <span id="status-text">Ready</span>
+  </div>
+</header>
+
+<!-- â”€â”€ Main layout â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<main>
+
+  <!-- Input panel -->
+  <div class="panel" id="panel-input">
+    <div class="panel-header">Code Input</div>
+    <div class="panel-body">
+      <textarea id="code-input" placeholder="Paste Spring Boot code here..."></textarea>
+      <div class="btn-row">
+        <button id="btn-review">Review</button>
+        <button id="btn-sample">Load Sample</button>
+        <button id="btn-clear">Clear</button>
+      </div>
+    </div>
+  </div>
+
+    <!-- Graph panel -->
+  <div class="panel" id="panel-graph">
+    <div class="panel-header">Agent Graph</div>
+    <div class="panel-body" style="padding: 0; overflow: auto;">
+      <div class="graph-canvas">
+
+        <div class="graph-row">
+          <div class="agent-node" id="node-supervisor">
+            <div class="node-label">Supervisor</div>
+            <div class="node-sub">routing</div>
+            <span class="node-badge" id="badge-supervisor"></span>
+          </div>
+        </div>
+
+        <div class="graph-arrow">v</div>
+
+        <div class="lane-label">Parallel Specialists</div>
+        <div class="graph-row">
+          <div class="agent-node" id="node-jpa_transaction">
+            <div class="node-label">JPA + Txn</div>
+            <div class="node-sub">jpa_transaction</div>
+            <span class="node-badge" id="badge-jpa_transaction"></span>
+          </div>
+          <div class="agent-node" id="node-concurrency">
+            <div class="node-label">Concurrency</div>
+            <div class="node-sub">thread safety</div>
+            <span class="node-badge" id="badge-concurrency"></span>
+          </div>
+          <div class="agent-node" id="node-api_design">
+            <div class="node-label">API Design</div>
+            <div class="node-sub">REST patterns</div>
+            <span class="node-badge" id="badge-api_design"></span>
+          </div>
+          <div class="agent-node" id="node-security">
+            <div class="node-label">Security</div>
+            <div class="node-sub">OWASP</div>
+            <span class="node-badge" id="badge-security"></span>
+          </div>
+          <div class="agent-node" id="node-test_quality">
+            <div class="node-label">Tests</div>
+            <div class="node-sub">test_quality</div>
+            <span class="node-badge" id="badge-test_quality"></span>
+          </div>
+        </div>
+
+        <div class="graph-arrow">v</div>
+
+        <div class="graph-row">
+          <div class="agent-node" id="node-cross_talk_router" style="min-width:120px; border-style:dashed;">
+            <div class="node-label">cross_talk_router</div>
+            <div class="node-sub">sync / fan-out</div>
+          </div>
+        </div>
+
+        <div class="graph-arrow">v</div>
+
+        <div class="lane-label">Cross-Talk</div>
+        <div class="graph-row">
+          <div class="agent-node" id="node-test_quality_crosstalk">
+            <div class="node-label">Tests XT</div>
+            <div class="node-sub">cross-talk</div>
+            <span class="node-badge" id="badge-test_quality_crosstalk"></span>
+          </div>
+          <div class="agent-node" id="node-concurrency_crosstalk">
+            <div class="node-label">Conc XT</div>
+            <div class="node-sub">cross-talk</div>
+            <span class="node-badge" id="badge-concurrency_crosstalk"></span>
+          </div>
+        </div>
+
+        <div class="graph-arrow">v</div>
+
+        <div class="graph-row">
+          <div class="agent-node" id="node-synthesizer" style="min-width:110px;">
+            <div class="node-label">Synthesizer</div>
+            <div class="node-sub">merge + rank</div>
+            <span class="node-badge" id="badge-synthesizer"></span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+  <!-- Activity log panel -->
+  <div class="panel" id="panel-log">
+    <div class="panel-header">Activity Log</div>
+    <div class="panel-body" id="log-body">
+      <ul id="log-list"></ul>
+    </div>
+  </div>
+
+  <!-- Findings panel -->
+  <div class="panel" id="panel-findings">
+    <div class="panel-header">Findings</div>
+    <div class="panel-body" id="findings-body">
+      <p id="findings-placeholder">Run a review to see findings here.</p>
+    </div>
+  </div>
+
+</main>
+
+<script>
+/* â”€â”€ Sample Spring Boot code â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+const SAMPLE_CODE = `@RestController
+@RequestMapping("/api/orders")
+public class OrderController {
+
+    @Autowired
+    private OrderService orderService;
+
+    @GetMapping
+    public List<Order> getAllOrders() {
+        return orderService.findAll();
+    }
+
+    @PostMapping
+    public Order createOrder(@RequestBody Order order) {
+        return orderService.save(order);
+    }
+}
+
+@Service
+public class OrderService {
+
+    // BUG: HashMap in a singleton service - not thread-safe!
+    private Map<String, Integer> cache = new HashMap<>();
+
+    @Autowired
+    private OrderRepository orderRepository;
+
+    // BUG: @Transactional on private method - proxy bypass, does nothing
+    @Transactional
+    private List<Order> findAll() {
+        List<Order> orders = orderRepository.findAll();
+        // BUG: N+1 - o.getItems() triggers a query per order
+        orders.forEach(o -> cache.put(o.getId(), o.getItems().size()));
+        return orders;
+    }
+
+    // BUG: @Async void - no error handling, exceptions are silently swallowed
+    @Async
+    public void processOrderAsync(String orderId) {
+        Order order = orderRepository.findById(orderId).orElseThrow();
+        order.setStatus("PROCESSED");
+        orderRepository.save(order);
+    }
+
+    public Order save(Order order) {
+        return orderRepository.save(order);
+    }
+}`;
+
+/* â”€â”€ Node state helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+const ALL_NODES = [
+  'supervisor', 'jpa_transaction', 'concurrency', 'api_design', 'security',
+  'test_quality', 'cross_talk_router', 'test_quality_crosstalk',
+  'concurrency_crosstalk', 'synthesizer'
+];
+
+function setNodeState(nodeId, state) {
+  const el = document.getElementById('node-' + nodeId);
+  if (!el) return;
+  el.classList.remove('running', 'completed', 'error', 'dimmed');
+  if (state) el.classList.add(state);
+}
+
+function setNodeBadge(nodeId, count, color) {
+  const badge = document.getElementById('badge-' + nodeId);
+  if (!badge) return;
+  badge.textContent = count;
+  badge.style.display = count > 0 ? 'block' : 'none';
+  if (color) badge.style.background = color;
+}
+
+function resetGraph() {
+  ALL_NODES.forEach(n => setNodeState(n, null));
+  ALL_NODES.forEach(n => {
+    const b = document.getElementById('badge-' + n);
+    if (b) { b.style.display = 'none'; b.textContent = ''; }
+  });
+}
+
+/* â”€â”€ Activity log â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+function addLogEntry(type, message, elapsed) {
+  const list = document.getElementById('log-list');
+  const li = document.createElement('li');
+  li.className = `log-entry ev-${type}`;
+  const t = elapsed !== undefined ? `+${elapsed}s` : '';
+  li.innerHTML = `<span class="log-time">${t}</span><span class="log-type">${type}</span>${escHtml(message || '')}`;
+  list.appendChild(li);
+  // Auto-scroll
+  const body = document.getElementById('log-body');
+  body.scrollTop = body.scrollHeight;
+}
+
+function clearLog() {
+  document.getElementById('log-list').innerHTML = '';
+}
+
+/* â”€â”€ Findings renderer â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+function clearFindings() {
+  const body = document.getElementById('findings-body');
+  body.innerHTML = '<p id="findings-placeholder">Running review...</p>';
+  document.getElementById('completion-banner')?.remove();
+}
+
+function renderFindings(data) {
+  const body = document.getElementById('findings-body');
+  body.innerHTML = '';
+
+  const synthesized = data.synthesized_findings || [];
+  const summary     = data.summary || '';
+  const total       = data.total_findings || synthesized.length;
+
+  // Completion banner
+  const banner = document.createElement('div');
+  banner.id = 'completion-banner';
+  banner.style.display = 'block';
+  banner.innerHTML = `Review complete in ${data.total_duration_seconds}s - ${total} total findings, ${synthesized.length} after deduplication`;
+  body.appendChild(banner);
+
+  // Summary
+  if (summary) {
+    const box = document.createElement('div');
+    box.className = 'summary-box';
+    box.innerHTML = `<strong>Executive Summary</strong>${escHtml(summary)}`;
+    body.appendChild(box);
+  }
+
+  // Stats pills
+  const critical = synthesized.filter(f => f.severity === 'CRITICAL').length;
+  const warning  = synthesized.filter(f => f.severity === 'WARNING').length;
+  const info     = synthesized.filter(f => f.severity === 'INFO').length;
+
+  const stats = document.createElement('div');
+  stats.className = 'findings-stats';
+  stats.innerHTML = `
+    <span class="stat-pill critical">Critical: ${critical}</span>
+    <span class="stat-pill warning">Warning: ${warning}</span>
+    <span class="stat-pill info">Info: ${info}</span>
+    <span class="stat-pill total">${synthesized.length} unique / ${total} raw</span>
+  `;
+  body.appendChild(stats);
+
+  // Render by severity group
+  [
+    { sev: 'CRITICAL', label: 'Critical Issues', cls: 'critical' },
+    { sev: 'WARNING',  label: 'Warnings',        cls: 'warning'  },
+    { sev: 'INFO',     label: 'Info',            cls: 'info'     },
+  ].forEach(({ sev, label, cls }) => {
+    const group = synthesized.filter(f => f.severity === sev);
+    if (!group.length) return;
+
+    const title = document.createElement('div');
+    title.className = `findings-section-title ${cls}`;
+    title.textContent = `${label} (${group.length})`;
+    body.appendChild(title);
+
+    group.forEach(f => {
+      const card = document.createElement('div');
+      card.className = 'finding-card';
+
+      const agents = f.flagged_by || (f.agent ? [f.agent] : []);
+      const agentPills = agents.map(a => {
+        const isCrosstalk = a && a.includes('crosstalk');
+        return `<span class="agent-pill ${isCrosstalk ? 'crosstalk' : ''}">${escHtml(a)}</span>`;
+      }).join('');
+
+      const xref = f.cross_references
+        ? `<span class="xref-note">xref: ${escHtml(f.cross_references)}</span>`
+        : '';
+
+      card.innerHTML = `
+        <div class="finding-header">
+          <div class="sev-dot ${escHtml(f.severity || '')}"></div>
+          <div class="finding-issue">${escHtml(f.issue || f.title || 'Unnamed finding')}</div>
+          <div class="finding-category">${escHtml(f.category || '')}</div>
+        </div>
+        <div class="finding-explanation">${escHtml(f.explanation || '')}</div>
+        ${f.suggestion ? `<div class="finding-suggestion">${escHtml(f.suggestion)}</div>` : ''}
+        <div class="finding-meta">${agentPills}${xref}</div>
+      `;
+      body.appendChild(card);
+    });
+  });
+
+  // Fallback if no synthesized findings
+  if (!synthesized.length && total > 0) {
+    body.innerHTML += '<p style="color:var(--muted);font-size:13px">Synthesis returned no deduplicated findings - check the activity log for errors.</p>';
+  }
+}
+
+/* â”€â”€ SSE event handler â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+function handleSSEEvent(type, data) {
+  addLogEntry(type, data.message, data.elapsed_seconds);
+
+  switch (type) {
+    case 'review_started':
+      setNodeState('supervisor', 'running');
+      setStatus('running', 'Supervisor routing...');
+      break;
+
+    case 'supervisor_decided':
+      setNodeState('supervisor', 'completed');
+      // Dim nodes not selected
+      const selected = new Set(data.agents || []);
+      ['jpa_transaction','concurrency','api_design','security','test_quality'].forEach(n => {
+        if (selected.has(n)) setNodeState(n, 'running');
+        else setNodeState(n, 'dimmed');
+      });
+      setStatus('running', `Specialist pass: ${[...selected].join(', ')}`);
+      break;
+
+    case 'agent_completed': {
+      setNodeState(data.agent, 'completed');
+      const total = data.findings_count || 0;
+      if (total > 0) {
+        const c = data.severity_breakdown?.critical || 0;
+        setNodeBadge(data.agent, total, c > 0 ? 'var(--critical)' : 'var(--warning)');
+      }
+      break;
+    }
+
+    case 'agent_error':
+      setNodeState(data.agent, 'error');
+      break;
+
+    case 'crosstalk_started':
+      setNodeState('cross_talk_router', 'completed');
+      setNodeState('test_quality_crosstalk', 'running');
+      setNodeState('concurrency_crosstalk', 'running');
+      setStatus('running', 'Cross-talk...');
+      break;
+
+    case 'crosstalk_completed': {
+      const xtNode = data.node || (data.agent + '_crosstalk');
+      setNodeState(xtNode, 'completed');
+      const ct = data.findings_count || 0;
+      if (ct > 0) setNodeBadge(xtNode, ct, '#7c3aed');
+      break;
+    }
+
+    case 'synthesis_completed':
+      setNodeState('synthesizer', 'running');
+      setStatus('running', 'Synthesizing...');
+      break;
+
+    case 'review_completed':
+      setNodeState('synthesizer', 'completed');
+      const sc = data.synthesized_findings?.length || 0;
+      if (sc > 0) setNodeBadge('synthesizer', sc, 'var(--success)');
+      setStatus('done', `Done - ${data.total_findings} findings in ${data.total_duration_seconds}s`);
+      renderFindings(data);
+      enableButtons();
+      break;
+
+    case 'error':
+      setStatus('error', 'Error: ' + (data.message || 'unknown'));
+      enableButtons();
+      break;
+  }
+}
+
+/* â”€â”€ Status bar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+function setStatus(state, text) {
+  const ind = document.getElementById('status-indicator');
+  const txt = document.getElementById('status-text');
+  ind.className = state;
+  txt.textContent = text;
+}
+
+/* â”€â”€ Button state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+function disableButtons() {
+  document.getElementById('btn-review').disabled = true;
+  document.getElementById('btn-sample').disabled = true;
+}
+function enableButtons() {
+  document.getElementById('btn-review').disabled = false;
+  document.getElementById('btn-sample').disabled = false;
+}
+
+/* â”€â”€ Main review flow â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+async function startReview() {
+  const code = document.getElementById('code-input').value.trim();
+  if (!code) { alert('Paste some Spring Boot code first.'); return; }
+
+  disableButtons();
+  resetGraph();
+  clearLog();
+  clearFindings();
+  setStatus('running', 'Connecting...');
+
+  let response;
+  try {
+    response = await fetch('/api/v1/review/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    });
+  } catch (err) {
+    setStatus('error', 'Network error: ' + err.message);
+    enableButtons();
+    return;
+  }
+
+  if (!response.ok) {
+    setStatus('error', `HTTP ${response.status}`);
+    enableButtons();
+    return;
+  }
+
+  // Parse SSE from a POST fetch() response (can't use EventSource with POST body)
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+
+      // SSE events are separated by double newlines
+      const parts = buffer.split('\n\n');
+      buffer = parts.pop(); // keep the incomplete tail
+
+      for (const chunk of parts) {
+        if (!chunk.trim()) continue;
+        let eventType = '';
+        let eventData = '';
+
+        for (const line of chunk.split('\n')) {
+          if (line.startsWith('event: ')) eventType = line.slice(7).trim();
+          if (line.startsWith('data: '))  eventData = line.slice(6).trim();
+        }
+
+        if (eventType && eventData) {
+          try {
+            handleSSEEvent(eventType, JSON.parse(eventData));
+          } catch (e) {
+            console.warn('Failed to parse SSE event:', e, eventData);
+          }
+        }
+      }
+    }
+  } catch (err) {
+    setStatus('error', 'Stream error: ' + err.message);
+    enableButtons();
+  }
+}
+
+/* â”€â”€ Utility â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+function escHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/* â”€â”€ Wire up buttons â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+document.getElementById('btn-review').addEventListener('click', startReview);
+
+document.getElementById('btn-sample').addEventListener('click', () => {
+  document.getElementById('code-input').value = SAMPLE_CODE;
+});
+
+document.getElementById('btn-clear').addEventListener('click', () => {
+  document.getElementById('code-input').value = '';
+  resetGraph();
+  clearLog();
+  document.getElementById('findings-body').innerHTML = '<p id="findings-placeholder">Run a review to see findings here.</p>';
+  setStatus('', 'Ready');
+  document.getElementById('status-indicator').className = '';
+  enableButtons();
+});
+</script>
+
+</body>
+</html>
+
+
+
+
+
+
+
+
+

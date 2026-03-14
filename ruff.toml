@@ -1,0 +1,14 @@
+target-version = "py312"
+line-length = 88
+
+[lint]
+select = ["E", "W", "F", "I", "UP", "B", "SIM"]
+# I = isort-compatible import sorting (ruff handles this natively,
+# so isort and ruff rules stay in sync automatically)
+
+[lint.isort]
+known-first-party = ["app"]
+
+[format]
+quote-style = "double"
+indent-style = "space"
