@@ -67,7 +67,7 @@ Synthesizer (dedupe + prioritize + summarize)
 ### Option A: Docker (recommended)
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/springguard.git
+git clone https://github.com/RahimTS/springguard.git
 cd springguard
 cp .env.example .env
 # add OPENROUTER_API_KEY in .env
